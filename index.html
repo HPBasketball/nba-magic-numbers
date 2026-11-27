@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NBA Standings, Magic Numbers & Tiebreakers</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1c1b19;--mute:#6b675f;--line:#e3e0d8;--acc:#0e4f8b;--good:#1b7a3d;--warn:#b35c00;--hi:#e8f1fa;--sel:#0e4f8b}
+@media (prefers-color-scheme:dark){:root{--bg:#141413;--card:#1e1d1b;--ink:#efede8;--mute:#9a968c;--line:#35332f;--acc:#7db5ec;--good:#5fcf86;--warn:#f0a050;--hi:#1b2a3a;--sel:#7db5ec}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{padding:20px 16px 8px;max-width:1100px;margin:0 auto}
+h1{margin:0;font-size:22px;letter-spacing:-.01em}
+.sub{color:var(--mute);font-size:13px;margin-top:2px}
+main{max-width:1100px;margin:0 auto;padding:8px 16px 48px}
+.tabs{display:flex;gap:6px;margin:12px 0;flex-wrap:wrap}
+.tab{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;border-radius:999px;font-size:14px;cursor:pointer}
+.tab[aria-pressed=true]{background:var(--sel);color:var(--bg);border-color:var(--sel);font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 14px 10px;margin:12px 0}
+.card h2{margin:0 0 2px;font-size:17px}
+.note{color:var(--mute);font-size:12.5px;margin:2px 0 10px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);font-weight:600;cursor:default}
+td.l,th.l{text-align:left}
+th{white-space:normal;vertical-align:bottom;min-width:48px}
+td.team,th.team{position:sticky;left:0;background:var(--card);z-index:1}
+td.wrap{white-space:normal;min-width:170px;max-width:240px}
+td.team{font-weight:600}
+tr.cut td{border-bottom:2px solid var(--acc)}
+tr.cut2 td{border-bottom:2px dashed var(--mute)}
+.dw{font-size:10px;color:var(--acc);border:1px solid var(--acc);border-radius:4px;padding:0 3px;margin-left:5px;vertical-align:1px}
+.bar{display:inline-block;height:6px;border-radius:3px;background:var(--acc);vertical-align:middle;margin-left:6px;opacity:.75}
+.hard{color:var(--warn)} .easy{color:var(--good)}
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:6px 12px;margin:4px 6px 4px 0;cursor:pointer;background:var(--card);color:var(--ink);font-size:14px}
+.pill[aria-pressed=true]{background:var(--hi);border-color:var(--sel);font-weight:600}
+.pill[disabled]{opacity:.35;cursor:not-allowed}
+.rnd{border-left:3px solid var(--acc);padding:2px 0 2px 12px;margin:14px 0}
+.rnd h3{margin:0 0 4px;font-size:15px}
+.crit{margin:8px 0}
+.crit .nm{font-weight:600}
+.crit .why{color:var(--mute);font-size:12.5px}
+.crit.skip{opacity:.55}
+.crit.win .nm::after{content:" ← decides";color:var(--good);font-size:12px}
+td.best{color:var(--good);font-weight:700}
+.final{font-size:17px;font-weight:700;margin:8px 0}
+.empty{color:var(--mute);padding:10px 0}
+a{color:var(--acc)}
+.err{background:#fde8e8;color:#8a1f1f;padding:10px 12px;border-radius:8px;margin:12px 0}
+footer{color:var(--mute);font-size:12px;max-width:1100px;margin:0 auto;padding:0 16px 40px}
+</style>
+</head>
+<body>
+<header>
+  <h1>NBA Standings, Magic Numbers &amp; Tiebreakers</h1>
+  <div class="sub" id="upd">Loading…</div>
+</header>
+<main>
+  <div class="tabs" id="confTabs">
+    <button class="tab" data-c="West" aria-pressed="true">Western Conference</button>
+    <button class="tab" data-c="East" aria-pressed="false">Eastern Conference</button>
+  </div>
+  <div id="err"></div>
+
+  <section class="card">
+    <h2>Standings</h2>
+    <div class="note">Ties on record are broken with the official NBA procedure. “Left” is games remaining; “Opp. win %” is the average current win % of those remaining opponents (higher = tougher schedule); rank 1 = hardest in the league. Solid line = top 6 (direct playoff spot), dashed = 10th (last Play-In spot).</div>
+    <div class="scroll"><table id="stand"></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Magic numbers</h2>
+    <div class="note" id="magicNote"></div>
+    <div class="scroll"><table id="magic"></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Tiebreaker explainer</h2>
+    <div class="note">Pick 2 to 5 teams from the same conference. The page shows how the NBA would separate them <b>if they finished with the same record</b>, using today’s head-to-head, division, conference and point-differential numbers, and which games are still left between them.</div>
+    <div id="picker"></div>
+    <div id="explain"></div>
+  </section>
+</main>
+<footer>Standings use the official NBA Play-In / Playoff tiebreak procedure (two-team and multi-team lists, restart rule after a partial break). “Playoff teams” means teams currently inside the top 10 of their conference. Updates after each game.</footer>
+
+<script src="tiebreak.js"></script>
+<script>
+let D = null, C = null, conf = "West", picked = [];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const p3 = x => x === null || x === undefined ? "—" : x.toFixed(3).replace(/^0/, "");
+
+async function load() {
+  try {
+    const r = await fetch("standings.json?t=" + Date.now());
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    D = await r.json(); C = TB.ctx(D);
+    $("err").innerHTML = "";
+    const u = new Date(D.updated);
+    $("upd").textContent = `Updated ${u.toLocaleString([], {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"})} · ${D.gamesPlayed} games played`;
+    draw();
+  } catch (e) {
+    $("err").innerHTML = `<div class="err">Couldn’t load the standings data (${esc(e.message)}). Try refreshing in a minute.</div>`;
+  }
+}
+
+function confTeams() { return D.teams.filter(t => t.conf === conf).sort((a, b) => a.seed - b.seed); }
+
+function draw() { drawStand(); drawMagic(); drawPicker(); drawExplain(); }
+
+function drawStand() {
+  const ts = confTeams();
+  const sos = D.teams.map(t => t.sos).filter(x => x !== null);
+  const lo = Math.min(...sos), hi = Math.max(...sos);
+  let h = `<tr><th class="l team">Team</th><th>W</th><th>L</th><th>W/L%</th><th>GB</th><th>PS/G</th><th>PA/G</th><th>SRS</th><th>Left</th><th>H/A left</th><th class="l">Opp. win % left</th><th class="l">Tiebreaker used</th></tr>`;
+  ts.forEach(t => {
+    const w = hi > lo && t.sos !== null ? 8 + 60 * (t.sos - lo) / (hi - lo) : 0;
+    const cls = t.seed === 6 ? "cut" : t.seed === 10 ? "cut2" : "";
+    const hard = t.sosRank && t.sosRank <= 10 ? "hard" : t.sosRank && t.sosRank >= 21 ? "easy" : "";
+    h += `<tr class="${cls}"><td class="l team"><span style="color:var(--mute);display:inline-block;width:22px">${t.seed}</span>${esc(t.name)}${t.divWinner ? '<span class="dw" title="Leads its division">DIV</span>' : ""}</td>
+      <td>${t.w}</td><td>${t.l}</td><td>${p3(t.pct)}</td><td>${t.gb}</td><td>${t.ps}</td><td>${t.pa}</td><td>${t.srs > 0 ? "+" : ""}${t.srs}</td>
+      <td>${t.left}</td><td>${t.leftHome}/${t.leftAway}</td>
+      <td class="l ${hard}">${p3(t.sos)} <span style="color:var(--mute);font-size:12px">#${t.sosRank ?? "—"}</span><span class="bar" style="width:${w}px"></span></td>
+      <td class="l wrap" style="color:var(--mute);font-size:12.5px">${esc(t.tiebreak || "")}</td></tr>`;
+  });
+  $("stand").innerHTML = h;
+}
+
+function drawMagic() {
+  const m = D.magic && D.magic[conf];
+  if (!m || !Object.keys(m.rows).length) { $("magic").innerHTML = ""; $("magicNote").textContent = "Magic numbers aren’t available yet."; return; }
+  $("magicNote").textContent = "Straight from the model’s sheet, for each team and each goal (Play-In spot, top 6, home court, a specific seed). Blank means that goal is not applicable.";
+  let h = `<tr><th class="l team">Team</th>${m.headers.map(x => `<th>${esc(x)}</th>`).join("")}</tr>`;
+  confTeams().forEach(t => {
+    const row = m.rows[t.name]; if (!row) return;
+    h += `<tr><td class="l team">${esc(t.name)}</td>${row.map(v => `<td>${esc(v)}</td>`).join("")}</tr>`;
+  });
+  $("magic").innerHTML = h;
+}
+
+function drawPicker() {
+  const ts = confTeams();
+  $("picker").innerHTML = ts.map(t => {
+    const on = picked.includes(t.name), dis = !on && picked.length >= 5;
+    return `<button class="pill" aria-pressed="${on}" ${dis ? "disabled" : ""} data-t="${esc(t.name)}">${esc(t.name)} <span style="color:var(--mute);font-weight:400">${t.w}-${t.l}</span></button>`;
+  }).join("");
+  $("picker").querySelectorAll(".pill").forEach(b => b.onclick = () => {
+    const t = b.dataset.t, i = picked.indexOf(t);
+    if (i >= 0) picked.splice(i, 1); else if (picked.length < 5) picked.push(t);
+    drawPicker(); drawExplain();
+  });
+}
+
+function drawExplain() {
+  const el = $("explain");
+  picked = picked.filter(t => D.teams.find(x => x.name === t && x.conf === conf));
+  if (picked.length < 2) { el.innerHTML = `<div class="empty">Select at least two teams above.</div>`; return; }
+  const S = picked, res = TB.explain(C, S);
+  // head-to-head grid with games left
+  let g = `<div class="scroll"><table><tr><th class="l">Season series (W-L, games left)</th>${S.map(t => `<th>${esc(short(t))}</th>`).join("")}</tr>`;
+  S.forEach(a => {
+    g += `<tr><td class="l team">${esc(a)}</td>` + S.map(b => {
+      if (a === b) return `<td>—</td>`;
+      const r = TB.rec(C, a, [b]); const left = (D.teams.find(x => x.name === a).oppLeft[b]) || 0;
+      return `<td>${r[0]}-${r[1]}${left ? ` <span style="color:var(--mute)">(${left} left)</span>` : ""}</td>`;
+    }).join("") + `</tr>`;
+  });
+  g += `</table></div>`;
+  let h = g;
+  res.rounds.forEach((r, n) => {
+    h += `<div class="rnd"><h3>${r.restart ? "Still level: restart with " : "Tied: "}${r.teams.map(esc).join(", ")}${r.teams.length > 2 ? " (multi-team list)" : " (two-team list)"}</h3>`;
+    let decided = false;
+    r.evaluated.forEach(c => {
+      h += `<div class="crit ${c.separates ? "win" : ""}"><div class="nm">${esc(c.name)}</div><div class="why">${esc(c.why)}${c.separates ? "" : " Equal — moves to the next step."}</div>
+        <div class="scroll"><table><tr>${r.teams.map(t => `<td class="${c.best.includes(t) ? "best" : ""}">${esc(short(t))}: ${esc(c.d[t])}</td>`).join("")}</tr></table></div></div>`;
+    });
+    if (r.unresolved) h += `<div class="crit"><div class="nm hard">No criterion separates them</div><div class="why">The NBA would settle this with a random drawing.</div></div>`;
+    else h += `<div class="why">Result of this step: ${r.groups.map(gr => gr.map(esc).join(" + ")).join("  >  ")}${r.groups.some(gr => gr.length > 1) ? ". Teams still level go back to the first criterion." : ""}</div>`;
+    h += `</div>`;
+  });
+  h += `<div class="final">Order if tied: ${res.order.map((t, i) => `${i + 1}. ${esc(t)}`).join(" &nbsp; ")}</div>`;
+  $("explain").innerHTML = h;
+}
+function short(n) { return n.split(" ").pop(); }
+
+$("confTabs").querySelectorAll(".tab").forEach(b => b.onclick = () => {
+  conf = b.dataset.c; picked = [];
+  $("confTabs").querySelectorAll(".tab").forEach(x => x.setAttribute("aria-pressed", x === b));
+  if (D) draw();
+});
+load(); setInterval(load, 60000);
+</script>
+</body>
+</html>
