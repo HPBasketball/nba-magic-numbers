@@ -64,6 +64,17 @@ td.team,th.team{position:sticky;left:0;z-index:1;background:var(--paper)}
 .hard{font-weight:700}
 .tbnote{white-space:normal;min-width:150px;max-width:210px;color:var(--mute);font-size:13px;line-height:1.3}
 
+/* remaining schedule */
+#sos td,#sos th{border-bottom:1px solid var(--rule)}
+#sos th[data-k]{cursor:pointer}
+#sos th[data-k]:hover{color:var(--ink)}
+#sos th.sorted{color:var(--ink)}
+#sos th.sorted::after{content:attr(data-dir);margin-left:4px}
+.rk{color:var(--mute);font-size:12px;margin-left:5px}
+.diff{display:inline-flex;align-items:center;gap:8px;justify-content:flex-end;min-width:120px}
+.dbar{display:inline-block;height:8px;border-radius:1px}
+.dbar.hard{background:var(--warn)} .dbar.easy{background:var(--good)}
+.cw{color:var(--mute);font-size:12.5px}
 /* magic numbers */
 #magic td,#magic th{border-bottom:1px solid var(--rule)}
 #magic td.team .name{font-size:15px}
@@ -128,6 +139,14 @@ footer{color:var(--mute);font-size:12.5px;padding:46px 0 56px;max-width:80ch}
     <div class="scroll"><table id="stand"></table></div>
   </section>
 
+  <section aria-labelledby="h-sos">
+    <div class="sechead"><h2 id="h-sos">Remaining schedule</h2></div>
+    <p class="note">How hard each team’s remaining games are, with the hardest at the top. Opponent strength is measured three ways (SRS, win %, and the model’s power rating) and blended into one number in points per game. Rest then adjusts it: back-to-backs and 3-in-4 spots on either side count, so a team that keeps catching tired opponents gets an easier number. Click a column to sort.</p>
+    <div class="pills" id="sosFilter" role="group" aria-label="Show teams from"></div>
+    <div class="scroll"><table id="sos"></table></div>
+    <p class="note" id="sosNote"></p>
+  </section>
+
   <section aria-labelledby="h-magic">
     <div class="sechead"><h2 id="h-magic">Magic numbers</h2></div>
     <p class="note" id="magicNote"></p>
@@ -147,6 +166,7 @@ footer{color:var(--mute);font-size:12.5px;padding:46px 0 56px;max-width:80ch}
 <script src="tiebreak.js"></script>
 <script>
 let D = null, C = null, conf = "West", picked = [];
+let sosConf = "All", sosKey = "combined", sosDir = -1;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const p3 = x => x === null || x === undefined ? "—" : x.toFixed(3).replace(/^0/, "");
@@ -166,7 +186,44 @@ async function load() {
 }
 
 const confTeams = () => D.teams.filter(t => t.conf === conf).sort((a, b) => a.seed - b.seed);
-function draw() { drawStand(); drawMagic(); drawPicker(); drawExplain(); }
+function draw() { drawStand(); drawSos(); drawMagic(); drawPicker(); drawExplain(); }
+
+const f2 = x => x === null || x === undefined ? "—" : (x > 0 ? "+" : "") + x.toFixed(2);
+const rank = (r, k) => r[k + "Rank"] ? `<span class="rk">#${r[k + "Rank"]}</span>` : "";
+const SOS_COLS = [
+  ["team", "Team", "l"], ["left", "Games left", ""], ["oppSrs", "Opp SRS", ""], ["oppPct", "Opp win %", ""], ["oppPr", "Opp power rating", ""],
+  ["oppComposite", "Opponent strength (pts)", ""], ["restNet", "Rest edge (pts/game)", ""], ["ownB2B", "Back-to-backs", ""], ["own3in4", "3-in-4 spots", ""],
+  ["next14", "Games next 14 days", ""], ["combined", "Combined difficulty (pts/game)", "l"]
+];
+function drawSos() {
+  const rows = D.sosTable;
+  if (!rows) { $("sos").innerHTML = ""; $("sosFilter").innerHTML = ""; $("sosNote").textContent = "Remaining schedule data isn’t available yet."; return; }
+  $("sosFilter").innerHTML = ["All", "West", "East"].map(c => `<button class="pill" aria-pressed="${c === sosConf}" data-c="${c}">${c === "All" ? "All teams" : c}</button>`).join("");
+  $("sosFilter").querySelectorAll(".pill").forEach(b => b.onclick = () => { sosConf = b.dataset.c; drawSos(); });
+  const list = rows.filter(r => sosConf === "All" || r.conf === sosConf);
+  const val = r => r[sosKey] === null || r[sosKey] === undefined ? -Infinity : r[sosKey];
+  list.sort((a, b) => sosKey === "team" ? -sosDir * a.team.localeCompare(b.team) : (sosDir * (val(a) - val(b)) || a.team.localeCompare(b.team)));
+  const mx = Math.max(0.01, ...rows.map(r => Math.abs(r.combined ?? 0)));
+  let h = "<thead><tr>" + SOS_COLS.map(([k, label, al]) => `<th class="${al}${k === "team" ? " team" : ""}${k === sosKey ? " sorted" : ""}" data-k="${k}" ${k === sosKey ? `data-dir="${sosDir < 0 ? "↓" : "↑"}"` : ""}>${label}</th>`).join("") + "</tr></thead><tbody>";
+  list.forEach(r => {
+    const w = Math.round(60 * Math.abs(r.combined ?? 0) / mx);
+    h += `<tr><td class="l team"><span class="name">${esc(r.team)}</span> <span class="cw">${r.conf === "West" ? "W" : "E"}</span></td>
+      <td>${r.left} <span class="cw">${r.home}H ${r.away}A</span></td>
+      <td>${f2(r.oppSrs)}${rank(r, "oppSrs")}</td><td>${p3(r.oppPct)}${rank(r, "oppPct")}</td><td>${r.oppPr === null ? "—" : r.oppPr.toFixed(2)}${rank(r, "oppPr")}</td>
+      <td>${f2(r.oppComposite)}${rank(r, "oppComposite")}</td>
+      <td>${f2(r.restNet)}<span class="cw"> ${r.restKnown ? `${r.restAdvGames} up, ${r.restDisadvGames} down` : ""}</span></td>
+      <td>${r.restKnown ? r.ownB2B : "—"}</td><td>${r.restKnown ? r.own3in4 : "—"}</td><td>${r.next14}</td>
+      <td class="l"><span class="diff"><b>${f2(r.combined)}</b>${rank(r, "combined")}<span class="dbar ${(r.combined ?? 0) >= 0 ? "hard" : "easy"}" style="width:${w}px"></span></span></td></tr>`;
+  });
+  $("sos").innerHTML = h + "</tbody>";
+  $("sos").querySelectorAll("th[data-k]").forEach(t => t.onclick = () => {
+    const k = t.dataset.k;
+    if (k === sosKey) sosDir = -sosDir; else { sosKey = k; sosDir = -1; }
+    drawSos();
+  });
+  const n = D.sosNotes || [];
+  $("sosNote").textContent = n.length ? "Heads up: " + n.join(" ") : "Rest edge is in points per game: positive means more rested than opponents on average. An orange bar means harder than average, a green bar means easier.";
+}
 
 function drawStand() {
   const ts = confTeams();
