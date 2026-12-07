@@ -218,6 +218,9 @@ td.mc{text-align:center;font-family:var(--f-mono);font-weight:700;min-width:46px
 .tile[disabled]{opacity:.35;cursor:not-allowed}
 .step.decides{border-left:3px solid var(--good);padding-left:12px;box-shadow:-6px 0 14px -8px var(--good)}
 .order{border-top:3px solid var(--ink-strong);margin:0 0 22px}
+.order.final{margin:30px 0 10px;padding:16px 18px;background:rgba(0,191,255,.07);border:1px solid var(--cobalt);box-shadow:0 0 14px rgba(0,191,255,.25)}
+.order.final .ladder{flex-direction:column;gap:10px}
+.order.final .ladder .name{font-size:20px}
 @media (max-width:560px){.nav{margin:10px -14px 0;padding:8px 14px;gap:4px 14px}.dv{width:90px}.adv{margin-left:0}}
 
 /* ---- Palette: #05080F ground, #0C1320 tables, #00BFFF accent, #00D4FF playoff, #FFB800 play-in, #64748B eliminated, #00E5A0 / #FF526D signals ---- */
@@ -445,8 +448,7 @@ function drawExplain() {
   picked = picked.filter(t => D.teams.find(x => x.name === t && x.conf === conf));
   if (picked.length < 2) { el.innerHTML = `<div class="empty">Select at least two teams to see how a tie between them would be broken.</div>`; return; }
   const S = picked, res = TB.explain(C, S);
-  let h = `<div class="order"><h3>Order if they finish tied</h3><div class="ladder">${res.order.map((t, i) => `<div><span class="seed">${i + 1}</span>${logo(t)}<span class="name">${esc(t)}</span></div>`).join("")}</div></div>`;
-  h += `<div class="scroll series"><table><thead><tr><th class="l team">Season series, with games left</th>${S.map(t => `<th>${esc(short(t))}</th>`).join("")}</tr></thead><tbody>`;
+  let h = `<div class="scroll series"><table><thead><tr><th class="l team">Season series, with games left</th>${S.map(t => `<th>${esc(short(t))}</th>`).join("")}</tr></thead><tbody>`;
   S.forEach(a => {
     h += `<tr><td class="l team"><span class="name">${esc(a)}</span></td>` + S.map(b => {
       if (a === b) return `<td>—</td>`;
@@ -467,6 +469,7 @@ function drawExplain() {
     else h += `<div class="after">Result: ${r.groups.map(gr => gr.map(esc).join(" and ")).join(", then ")}${r.groups.some(gr => gr.length > 1) ? ". Teams still level go back to step 1." : "."}</div>`;
     h += `</div>`;
   });
+  h += `<div class="order final"><h3>Final order if they finish tied</h3><div class="ladder">${res.order.map((t, i) => `<div><span class="seed">${i + 1}</span>${logo(t)}<span class="name">${esc(t)}</span></div>`).join("")}</div></div>`;
   $("explain").innerHTML = h;
 }
 
